@@ -12,7 +12,7 @@ TG_TOKEN         = os.environ["TG_TOKEN"]
 TG_CHAT_ID       = os.environ["TG_CHAT_ID"]
 
 LEADS_BOARD_ID        = 5074806440
-TRANSACTIONS_BOARD_ID = 1722246362
+TRANSACTIONS_BOARD_ID = 1722246362  # replaced below: from 2027 the deals board is בורד עסקאות 2027
 
 LEADS_STATUS_COL   = "project_status"
 LEADS_AGENT_COL    = "color_mkx9tss"
@@ -43,6 +43,9 @@ last_day      = monthrange(today.year, today.month)[1]
 month_label   = MONTH_NAMES[today.month]
 month_start   = datetime(today.year, today.month, 1, tzinfo=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 current_group = MONTH_GROUPS[today.month]
+# From 1.1.2027 deals go to "בורד עסקאות 2027" (same column + month-group ids).
+if today.year >= 2027:
+    TRANSACTIONS_BOARD_ID = 5108795414
 
 
 def monday_query(query):

@@ -17,7 +17,8 @@ TG_CHAT_ID = os.environ.get('TG_CHAT_ID', '')
 SALES_BOT_TOKEN = os.environ.get('SALES_BOT_TOKEN', '')
 SALES_CHAT_ID = os.environ.get('SALES_CHAT_ID', '')
 
-MONDAY_BOARD_ID = 1722246362
+# Deals boards: 2026 + "בורד עסקאות 2027" (from 1.1.2027 the closing desk creates deals there; same column ids).
+MONDAY_BOARD_IDS = ['1722246362', '5108795414']
 SCHOOLER_BASE = 'https://api.schooler.biz'
 GREEN_BASE = 'https://api.green-api.com'
 STATE_FILE = 'data/.new-student-last-check'
@@ -34,8 +35,8 @@ SALES_AGENTS = {
 
 def get_monday_new_items(since: datetime) -> list:
     query = """
-    query($board_id: ID!) {
-        boards(ids: [$board_id]) {
+    query($board_ids: [ID!]) {
+        boards(ids: $board_ids) {
             items_page(limit: 100, query_params: {order_by: [{column_id: "__creation_log__", direction: desc}]}) {
                 items {
                     id
@@ -52,11 +53,11 @@ def get_monday_new_items(since: datetime) -> list:
     resp = requests.post(
         'https://api.monday.com/v2',
         headers={'Authorization': MONDAY_API_TOKEN, 'Content-Type': 'application/json'},
-        json={'query': query, 'variables': {'board_id': str(MONDAY_BOARD_ID)}},
+        json={'query': query, 'variables': {'board_ids': MONDAY_BOARD_IDS}},
         timeout=30,
     )
     resp.raise_for_status()
-    items = resp.json()['data']['boards'][0]['items_page']['items']
+    items = [it for b in resp.json()['data']['boards'] for it in b['items_page']['items']]
 
     new_items = []
     for item in items:
