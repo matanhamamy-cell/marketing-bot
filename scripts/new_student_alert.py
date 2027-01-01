@@ -20,17 +20,7 @@ SALES_CHAT_ID = os.environ.get('SALES_CHAT_ID', '')
 # Deals boards: 2026 + "בורד עסקאות 2027" (from 1.1.2027 the closing desk creates deals there; same column ids).
 MONDAY_BOARD_IDS = ['1722246362', '5108795414']
 SCHOOLER_BASE = 'https://api.schooler.biz'
-GREEN_BASE = 'https://api.green-api.com'
 STATE_FILE = 'data/.new-student-last-check'
-
-# GREEN API instance per salesperson — each agent receives the alert on their own WhatsApp
-SALES_AGENTS = {
-    'אושרי דסטה': {'instance_id': '7103193002', 'token': '79b12afa3286491f9b3ef61723f4bfbf501e7b79b3654cfa84', 'self_chat_id': '972523733014@c.us'},
-    'אופק ביטון':  {'instance_id': '7103363572', 'token': '80829464b03e4ca6bd51b1fe2296ec503e4ff131804a4dc1b4', 'self_chat_id': '972533783654@c.us'},
-    'יוסף טהרני':  {'instance_id': '7103411404', 'token': 'b7b7f8ee783b4efc977c2a1136fe545e5339720e4f0d4eb996', 'self_chat_id': '972523733269@c.us'},
-    'יובל סידיס':  {'instance_id': '7103363573', 'token': '2b06d8cf55cb4f2e8878bf99e4373ef1d8bb7ff8ae33417b8b', 'self_chat_id': '972523734216@c.us'},
-    'נציג 2':       {'instance_id': '7103363573', 'token': '2b06d8cf55cb4f2e8878bf99e4373ef1d8bb7ff8ae33417b8b', 'self_chat_id': '972523734216@c.us'},
-}
 
 
 def get_monday_new_items(since: datetime) -> list:
@@ -164,16 +154,6 @@ def send_telegram_not_in_schooler(student_name: str, phone: str, agent_name: str
     )
 
 
-def send_whatsapp(instance_id: str, token: str, self_chat_id: str, student_name: str, link: str) -> None:
-    message = f"לינק ישיר לפורטל {student_name}:\n{link}"
-    resp = requests.post(
-        f'{GREEN_BASE}/waInstance{instance_id}/sendMessage/{token}',
-        json={'chatId': self_chat_id, 'message': message},
-        timeout=15,
-    )
-    resp.raise_for_status()
-
-
 def send_telegram(student_name: str) -> None:
     if not TG_TOKEN or not TG_CHAT_ID:
         return
@@ -236,6 +216,20 @@ def save_state(ts: datetime, processed: set[str]) -> None:
         f.write('\n'.join([ts.isoformat(), 'v2', *recent]) + '\n')
 
 
+def quiet_excepthook(exc_type, exc, tb) -> None:
+    # This repo and its run logs are public, and a request error carries the URL
+    # (student phone, bot token). Show only where it failed and what kind of error.
+    last = None
+    while tb:
+        last, tb = tb, tb.tb_next
+    status = getattr(getattr(exc, 'response', None), 'status_code', None)
+    where = f"{last.tb_frame.f_code.co_name}:{last.tb_lineno}" if last else '?'
+    print(f"Failed: {exc_type.__name__} (HTTP {status}) at {where}", file=sys.stderr)
+
+
+sys.excepthook = quiet_excepthook
+
+
 def main() -> None:
     last_check, processed_ids, has_id_history = load_state()
     now = datetime.now(timezone.utc)
@@ -264,7 +258,7 @@ def main() -> None:
         try:
             schooler_token = get_schooler_token()
         except requests.exceptions.RequestException as e:
-            print(f"Schooler auth failed, sending without link: {e}")
+            print(f"Schooler auth failed, sending without link: {type(e).__name__}")
     else:
         print(f"Found {len(new_items)} new item(s). Schooler not configured — sending without link.")
 
@@ -291,17 +285,17 @@ def main() -> None:
             msg = f"Item {item_id}: missing name or phone after retries"
             print(msg); errors.append(msg); continue
 
-        print(f"Processing: {name} ({phone})")
+        print(f"Item {item_id}: processing")
 
         link = None
         if schooler_token:
             link = search_student(schooler_token, phone)
             if not link:
-                print(f"{name}: not found in Schooler after retries")
+                print(f"Item {item_id}: not found in Schooler after retries")
 
         send_team_alert(name, phone, email, link)
         send_telegram(name)
-        print(f"Alerts sent for {name}")
+        print(f"Item {item_id}: alerts sent")
         processed_ids.add(item_id)
 
     save_state(now, processed_ids)
